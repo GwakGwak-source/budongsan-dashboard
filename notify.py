@@ -52,7 +52,9 @@ def candidates(source, cfg, rentals, today, include_closed=False):
         a = found.setdefault(key, {
             "key": key, "title": l["notice"] or l["name"], "type": l["type"], "provider": l.get("provider"),
             "region": "·".join(r for r in (l.get("regions") or [l["region"]]) if r in regions),
-            "income": l["income"], "apply_start": l["apply_start"], "apply_end": l["apply_end"],
+            "income": l["income"], "income_label": l.get("income_label"), "basis": l.get("income_basis"),
+            "evidence": l.get("income_evidence") or [],
+            "apply_start": l["apply_start"], "apply_end": l["apply_end"],
             "status": l["status"], "supply": 0, "complexes": [], "url": l.get("url") or l.get("myhome_url"),
         })
         a["supply"] += l.get("supply") or 0
@@ -73,12 +75,15 @@ def candidates(source, cfg, rentals, today, include_closed=False):
             continue
         if r.get("PAN_SS") not in OPEN_LH and not include_closed:
             continue
-        income = analyzer.income_rule(title)
-        if income not in incomes or (types and kind not in types):
+        if types and kind not in types:
+            continue
+        income, income_label, basis, evidence = analyzer.income_of(source, title, key, r.get("DTL_URL"))
+        if income not in incomes:
             continue
         found[key] = {
             "key": key, "title": title, "type": kind, "provider": "LH", "region": r.get("CNP_CD_NM"),
-            "income": income, "apply_start": None, "apply_end": (r.get("CLSG_DT") or "").replace(".", "-") or None,
+            "income": income, "income_label": income_label, "basis": basis, "evidence": evidence,
+            "apply_start": None, "apply_end": (r.get("CLSG_DT") or "").replace(".", "-") or None,
             "posted": (r.get("PAN_NT_ST_DT") or "").replace(".", "-") or None,
             "status": r.get("PAN_SS"), "supply": 0, "complexes": [], "url": r.get("DTL_URL"),
         }
@@ -89,7 +94,7 @@ def format_alert(a, cfg):
     """텔레그램 HTML 형식 메시지."""
     e = html.escape
     md = lambda d: d[5:].replace("-", "/") if d else "미정"
-    lines = [f"<b>[공공임대 알림] {e(analyzer.INCOME_LABELS[a['income']] or '조건에 맞는 공고')}</b>", e(a["title"]),
+    lines = [f"<b>[공공임대 알림] {e(a.get('income_label') or '조건에 맞는 공고')}</b>", e(a["title"]),
              "유형: " + e(" · ".join(x for x in (a["type"], a["provider"], a["region"]) if x))]
     if a["apply_start"]:
         lines.append(f"접수: {md(a['apply_start'])} ~ {md(a['apply_end'])} ({e(a['status'] or '')})")
@@ -108,7 +113,13 @@ def format_alert(a, cfg):
         links.append(f'<a href="{e(cfg["site_url"], quote=True)}">대시보드</a>')
     if links:
         lines.append(" · ".join(links))
-    lines.append("소득·자산 요건은 공고 제목으로 추정한 것입니다. 공고문에서 확인하세요.")
+    if a.get("basis") == "공고문":
+        if a.get("evidence"):
+            lines.append("공고문에서 찾은 문구:")
+            lines += ["· " + e(x if len(x) <= 110 else x[:110] + "…") for x in a["evidence"][:3]]
+        lines.append("공고문 본문을 읽어 분류했습니다. 세부 조건은 공고문에서 확인하세요.")
+    else:
+        lines.append("공고 제목의 표현으로 분류했습니다. 공고문에서 확인하세요.")
     return "\n".join(lines)
 
 
@@ -231,7 +242,7 @@ def main():
         rows = candidates(source, cfg, rentals, today, include_closed=True)
         print(f"최근 150일 동안 조건에 맞았던 공고 {len(rows)}건")
         for a in sorted(rows, key=lambda a: a.get("posted") or a.get("apply_start") or "", reverse=True):
-            print(f"  [{analyzer.INCOME_LABELS[a['income']]}] {a['status']} | {a['type']} | {a['region']} | {a['title']}")
+            print(f"  [{a.get('income_label')} / {a.get('basis')} 기준] {a['status']} | {a['type']} | {a['region']} | {a['title']}")
         return 0
     run(source, cfg, rentals, today, dry_run=not (os.environ.get("TELEGRAM_BOT_TOKEN") and not args.dry_run))
     return 0

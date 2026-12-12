@@ -74,6 +74,10 @@ select { background: var(--surface); border: 1px solid var(--border); border-rad
 .tag { font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--ink-2); white-space: nowrap; }
 .tag.st { color: var(--ink); border-color: var(--axis); font-weight: 600; }
 .tag.inc { color: var(--ink); border-color: var(--good); font-weight: 600; }
+.incomebox { margin-top: 12px; padding: 9px 12px; border-radius: 8px; background: var(--wash); font-size: 13px; color: var(--ink-2); }
+.incomebox b { color: var(--ink); }
+.incomebox ul { margin: 6px 0 0; padding-left: 18px; }
+.incomebox li { margin: 2px 0; }
 .sublist { margin-top: 12px; font-size: 13px; }
 .sublist summary { cursor: pointer; color: var(--ink-2); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
@@ -252,7 +256,7 @@ function renderAll() {
     `<b>공급 물량 (최대 20점)</b> — 이번 모집 200호 이상 20점, 100호 이상 15점, 30호 이상 10점, 그 밖은 5점.`,
     gradeLine(c),
     `<b>매입임대·전세임대</b> — 매입임대는 주택마다 임대조건이 다르고, 전세임대는 입주자가 직접 집을 구하는 방식이라 API 에 임대료가 없습니다. 점수 없이 일정, 지역별 모집 호수, 대상 주택 목록만 보여줍니다.`,
-    `<b>소득조건 구분</b> — 공고 API 에는 소득·자산 기준 항목이 없어서 공고 제목의 문구로 추정합니다. 제목에 "든든전세", "소득·자산 배제" 등이 있으면 "소득·자산 안 봄", "입주자격완화", "소득기준 완화" 등이 있으면 "자격 완화"로 표시합니다. 표시가 없는 공고는 해당 유형의 기본 소득·자산 요건이 적용된다고 보면 됩니다. 정확한 요건은 공고문에서 확인해야 합니다.`,
+    `<b>소득조건 구분</b> — LH 공고는 첨부된 공고문 본문을 읽어 "소득요건 배제", "총자산요건 배제", "소득기준 완화" 같은 문장을 찾아 분류하고, 카드를 펼치면 근거 문장을 보여줍니다. 공고문을 읽지 못했거나 LH 가 아닌 기관의 공고는 제목의 문구로 추정합니다. 표시가 없는 공고는 해당 유형의 기본 소득·자산 요건이 적용됩니다. 문장 찾기 방식이라 틀릴 수 있으니 신청 전에 공고문을 확인해야 합니다.`,
     `<b>반영하지 못하는 것</b> — 공급유형마다 다른 신청 자격(행복주택의 대학생·청년·신혼부부·고령자 계층, 국민임대·장기전세의 무주택 요건 등), 소득·자산 기준, 경쟁률, 거주 가능 기간은 계산에 없습니다. 주변 시세는 아파트 전월세만 쓰며 오피스텔·원룸은 빠져 있습니다. LH 가 아닌 기관의 공고는 면적 정보가 제공되지 않아 판단하지 못합니다.`,
   ] : [
     `<b>가격 메리트 (최대 ${c.price_max}점)</b> — 주택형별 분양가를 위 비교 기간의 실거래가 중위값과 비교합니다. 전용면적 ±${Math.round(c.area_band * 100)}% 안의 거래만 쓰고, 새 아파트끼리 비교하기 위해 같은 읍면동의 준공 ${c.new_build_years}년 이내 아파트 → 시군구 신축 → 같은 읍면동 구축 포함 → 시군구 구축 포함 순으로 거래 수가 충분한 기준을 고릅니다. 면적이 맞는 신축 거래가 부족하면 면적 범위를 두 배로 넓혀 다시 찾습니다. 분양가와 시세가 지나치게 벌어지면 비교 대상이 맞지 않는 것으로 보고 점수에서 뺍니다. 시세보다 ${Math.round(c.gap_ceil * 100)}% 싸면 만점, ${Math.round(-c.gap_floor * 100)}% 비싸면 0점입니다.`,
@@ -306,9 +310,20 @@ function shell(l, facts, body) {
       <span class="chev" aria-hidden="true">▶</span>
     </summary>
     <div class="body">${body}
+      ${incomeBlock(l)}
       ${l.notes.length ? `<ul class="notes">${l.notes.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}
     </div>
   </details>`;
+}
+function incomeBlock(l) {      // 공공임대: 소득·자산 요건을 어떻게 판단했는지와 근거 문장
+  if (!l.income_basis) return "";
+  const fromDoc = l.income_basis === "공고문";
+  let head;
+  if (l.income_label) head = `소득·자산 요건 (${fromDoc ? "공고문 본문 기준" : "공고 제목 기준"}): <b>${esc(l.income_label)}</b>`;
+  else head = fromDoc ? "소득·자산 요건: 공고문에 배제·완화 문구가 없습니다. 유형별 기본 요건이 적용됩니다."
+                      : "소득·자산 요건: 공고문을 읽지 못해 제목으로 판단했습니다. 완화 표시가 없습니다.";
+  const ev = (l.income_evidence || []).map((x) => `<li>${esc(x.length > 160 ? x.slice(0, 160) + "…" : x)}</li>`).join("");
+  return `<div class="incomebox"><div>${head}</div>${ev ? `<ul>${ev}</ul>` : ""}</div>`;
 }
 const linkRow = (pairs) => {
   const html = pairs.filter(([u]) => safeUrl(u)).map(([u, t]) => `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>`).join("");

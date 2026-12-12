@@ -30,6 +30,17 @@ def fail(message):
     return 1
 
 
+def report_notice_reading(source):
+    """공고문 본문을 얼마나 읽었는지 알린다. 전부 실패하면(예: 접속 차단) 실행 결과 화면에 경고를 남긴다."""
+    stats = getattr(source, "notice_stats", None)
+    if not stats:
+        return
+    reasons = ", ".join(sorted(stats["실패 사유"])) or "-"
+    print(f"[공고문] 새로 읽음 {stats['새로 읽음']}건, 읽지 못함 {stats['실패']}건 (사유: {reasons})")
+    if stats["실패"] and os.environ.get("GITHUB_ACTIONS"):
+        print(f"::warning::공고문 {stats['실패']}건을 읽지 못해 제목으로 분류했습니다. 사유: {reasons}")
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -88,6 +99,7 @@ def main():
             print(f"[알림] 전송 실패 — {e}")
             if os.environ.get("GITHUB_ACTIONS"):
                 print("::warning::텔레그램 알림 전송 실패 — " + " ".join(str(e).split()))
+    report_notice_reading(source)
     return 0
 
 

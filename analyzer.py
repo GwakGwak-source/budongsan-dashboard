@@ -18,6 +18,7 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from concurrent.futures import ThreadPoolExecutor
 
+import lh_notice
 from regions import parse_address
 
 APPLYHOME_BASE = "https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1"
@@ -250,6 +251,7 @@ class ApiSource:
     def __init__(self, service_key, cache_dir):
         self.key = _normalize_key(service_key)
         self.cache = FileCache(cache_dir)
+        self.notice_stats = {"새로 읽음": 0, "실패": 0, "실패 사유": set()}   # 공고문 본문 읽기 현황
 
     def _odcloud(self, endpoint, conds):
         rows, page = [], 1
@@ -360,6 +362,25 @@ class ApiSource:
                     page += 1
             self.cache.put(key, hit)
         return hit
+
+    def fetch_notice_income(self, pan_id, url):
+        """LH 공고문 본문을 읽어 분류한 소득·자산 요건. 읽지 못하면 None (제목으로 추정하게 된다)."""
+        # 공고문은 바뀌지 않으므로 소득·자산을 언급한 문장만 추려 오래 보관한다
+        hit = self.cache.get(f"noticelines|{pan_id}", 120 * 24 * 3600)
+        if hit is None:
+            if self.cache.get(f"noticefail|{pan_id}", 6 * 3600) is not None:    # 실패는 6시간 뒤 다시 시도
+                self.notice_stats["실패"] += 1
+                return None
+            text, info = lh_notice.fetch_text(url)
+            if text is None:
+                self.cache.put(f"noticefail|{pan_id}", {"reason": info})
+                self.notice_stats["실패"] += 1
+                self.notice_stats["실패 사유"].add(info)
+                return None
+            hit = {"lines": lh_notice.relevant_lines(text), "file": info}
+            self.cache.put(f"noticelines|{pan_id}", hit)
+            self.notice_stats["새로 읽음"] += 1
+        return lh_notice.classify(hit["lines"])
 
     def fetch_lh_supply(self, pan_id, codes, refresh=False):
         """LH 공고 한 건의 단지·주택형별 공급정보 행 목록."""
@@ -642,6 +663,28 @@ def income_rule(title):
     return "standard"
 
 
+def income_of(source, title, pan, url):
+    """공고의 소득·자산 요건 → (분류, 화면 표시, 근거 종류, 근거 문장들).
+
+    LH 공고는 공고문 본문을 읽어 분류하고, 읽지 못하거나 다른 기관 공고면 제목으로 추정한다.
+    """
+    result = None
+    if pan and url and hasattr(source, "fetch_notice_income"):
+        try:
+            result = source.fetch_notice_income(pan, url)
+        except Exception:
+            result = None
+    by_title = income_rule(title)
+    if not result:
+        return by_title, INCOME_LABELS[by_title], "제목", []
+    by_doc = lh_notice.overall(result)
+    rank = {"standard": 0, "relaxed": 1, "none": 2}
+    if rank[by_title] > rank[by_doc]:
+        # 공고문에는 문구가 없지만 제목이 더 분명한 경우 (예: 든든전세는 상품 자체가 소득·자산을 보지 않는다)
+        return by_title, INCOME_LABELS[by_title], "제목", ["공고문에는 배제·완화 문구가 따로 없어 제목의 표현을 따랐습니다."]
+    return by_doc, lh_notice.label(result), "공고문", result.get("evidence") or []
+
+
 def _pan_of(row):
     q = urllib.parse.parse_qs(urllib.parse.urlparse(row.get("url") or "").query)
     return (q.get("panId") or [None])[0], (q.get("aisTpCd") or [None])[0]
@@ -854,14 +897,16 @@ def analyze_rentals(source, config, today=None, refresh=False):
         tags = [x for x in (r.get("suplyTyNm"), r.get("suplyInsttNm"), r.get("houseTyNm")) if x]
         if r.get("sttusNm") == "정정공고":
             tags.append("정정공고")
-        income = income_rule(r.get("pblancNm"))
+        income, income_label, income_basis, income_evidence = income_of(
+            source, r.get("pblancNm"), r.get("_pan"), r.get("url"))
         out.append({
             "id": f"{r.get('pblancId')}-{r.get('houseSn')}",
             "name": (r.get("hsmpNm") or r.get("pblancNm") or "").strip(),
             "notice": (r.get("pblancNm") or "").strip(),
             "type": r.get("suplyTyNm"), "kind": "complex",
             "notice_id": str(r.get("pblancId")), "pan": r.get("_pan"), "provider": r.get("suplyInsttNm"),
-            "income": income, "income_label": INCOME_LABELS[income],
+            "income": income, "income_label": income_label,
+            "income_basis": income_basis, "income_evidence": income_evidence,
             "region": r["_region"], "regions": [r["_region"]], "sigungu": r.get("signguNm"), "lawd": code,
             "address": (r.get("fullAdres") or "").strip(),
             "supply": supply_now, "households": _to_int(str(r.get("totHshldCo") or "")),
@@ -901,7 +946,8 @@ def analyze_rentals(source, config, today=None, refresh=False):
         areas = [{"name": k, "units": v} for k, v in sorted(areas.items(), key=lambda kv: -kv[1])]
         supply = sum(a["units"] for a in areas) or _to_int(str(first.get("suplyHoCo") or "").split("호")[0]) or 0
         begin, end = _ymd(first.get("beginDe")), _ymd(first.get("endDe"))
-        income = income_rule(first.get("pblancNm"))
+        income, income_label, income_basis, income_evidence = income_of(
+            source, first.get("pblancNm"), pan, first.get("url"))
         reg_list = sorted({g["_region"] for g in group}, key=regions.index)
         named = [a["name"] for a in areas if " " in a["name"]]
         if kind == "전세임대":
@@ -914,7 +960,8 @@ def analyze_rentals(source, config, today=None, refresh=False):
         out.append({
             "id": f"notice-{pid}", "name": (first.get("pblancNm") or "").strip(), "notice": "",
             "type": kind, "kind": "notice", "notice_id": pid, "pan": pan,
-            "provider": first.get("suplyInsttNm"), "income": income, "income_label": INCOME_LABELS[income],
+            "provider": first.get("suplyInsttNm"), "income_basis": income_basis,
+            "income_evidence": income_evidence, "income": income, "income_label": income_label,
             "region": reg_list[0], "regions": reg_list, "sigungu": None, "lawd": None,
             "address": (", ".join(named[:6]) + (f" 외 {len(named) - 6}곳" if len(named) > 6 else ""))
                        if named else "·".join(reg_list) + " 전역",

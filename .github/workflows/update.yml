@@ -30,6 +30,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: 라이브러리 설치
+        run: pip install -q -r requirements.txt
+
       # 지난 실행에서 받아 둔 실거래가를 다시 쓴다 (API 호출 수와 실행 시간을 줄인다)
       - name: 이전 조회 결과 불러오기
         uses: actions/cache@v4
