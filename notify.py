@@ -24,6 +24,7 @@ import analyzer
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 STATE_PATH = os.path.join(ROOT, "cache", "notified.json")
+CHAT_PATH = os.path.join(ROOT, "cache", "telegram_chat.json")
 OPEN_LH = ("공고중", "접수중")          # LH 공고 상태 중 아직 신청할 수 있는 것
 SKIP_TYPES = ("어린이집", "상가")        # 주택 모집이 아닌 공고
 MAX_PER_RUN = 10
@@ -152,6 +153,41 @@ def send(token, chat_id, text):
                                      "disable_web_page_preview": "true"})
 
 
+def find_chats(token):
+    """봇에게 메시지를 보낸 대화 목록 [(chat id, 이름)] — 오래된 것부터. 텔레그램은 최근 24시간 것만 알려 준다."""
+    chats = []
+    for u in _telegram(token, "getUpdates", {}).get("result", []):
+        chat = (u.get("message") or u.get("channel_post") or {}).get("chat") or {}
+        if chat.get("id") is not None and chat["id"] not in [c[0] for c in chats]:
+            chats.append((chat["id"], chat.get("title") or chat.get("first_name") or chat.get("username") or ""))
+    return chats
+
+
+def _resolve_chat(token):
+    """알림을 받을 chat id 를 정한다 → (chat id, 이번에 새로 찾았는지).
+
+    TELEGRAM_CHAT_ID 가 등록돼 있으면 그것을 쓰고, 없으면 봇에게 처음 메시지를 보낸 대화를 찾아
+    cache/telegram_chat.json 에 적어 두고 계속 쓴다. (나중에 다른 사람이 봇에게 말을 걸어도 바뀌지 않는다)
+    """
+    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    if chat_id:
+        return chat_id, False
+    try:
+        with open(CHAT_PATH, encoding="utf-8") as f:
+            saved = str(json.load(f).get("chat_id") or "")
+        if saved:
+            return saved, False
+    except Exception:
+        pass
+    chats = find_chats(token)
+    if not chats:
+        return None, False
+    os.makedirs(os.path.dirname(CHAT_PATH), exist_ok=True)
+    with open(CHAT_PATH, "w", encoding="utf-8") as f:
+        json.dump({"chat_id": chats[0][0]}, f)
+    return str(chats[0][0]), True
+
+
 def _load_state():
     try:
         with open(STATE_PATH, encoding="utf-8") as f:
@@ -172,7 +208,6 @@ def run(source, cfg, rentals, today=None, dry_run=False, hello=False):
     """새로 조건에 맞은 공고를 알린다. 보낸 건수를 돌려준다."""
     today = today or dt.date.today()
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
-    chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     alerts = candidates(source, cfg, rentals, today)
     state = _load_state()
     fresh = [a for a in alerts if a["key"] not in state]
@@ -186,10 +221,15 @@ def run(source, cfg, rentals, today=None, dry_run=False, hello=False):
             print("-" * 40)
             print(format_alert(a, cfg))
         return 0
-    if not token or not chat_id:
-        _note("설정이 없어 보내지 않았습니다. TELEGRAM_BOT_TOKEN: " + ("등록됨" if token else "없음")
-              + ", TELEGRAM_CHAT_ID: " + ("등록됨" if chat_id else "없음"))
+    if not token:
+        _note("TELEGRAM_BOT_TOKEN 이 없어 보내지 않았습니다.")
         return 0
+    chat_id, newly_found = _resolve_chat(token)
+    if not chat_id:
+        _note("봇 토큰은 있지만 알림을 받을 대화를 찾지 못했습니다. 텔레그램에서 봇과의 대화창을 열어 "
+              "아무 메시지나 보낸 뒤 24시간 안에 다시 실행하세요. (또는 TELEGRAM_CHAT_ID 를 등록)")
+        return 0
+    hello = hello or newly_found      # 처음 연결됐을 때는 확인 메시지를 보낸다
 
     sent = 0
     if hello:       # 수동 실행 때는 연결 확인 메시지를 먼저 보낸다
@@ -224,19 +264,14 @@ def main():
     if args.find_chat:
         token = os.environ.get("TELEGRAM_BOT_TOKEN") or getpass.getpass("봇 토큰을 붙여 넣고 Enter (화면에 표시되지 않습니다): ")
         try:
-            updates = _telegram(token.strip(), "getUpdates", {}).get("result", [])
+            chats = find_chats(token.strip())
         except RuntimeError as e:
             print(e)
             return 1
-        chats = {}
-        for u in updates:
-            chat = (u.get("message") or u.get("channel_post") or {}).get("chat") or {}
-            if chat.get("id") is not None:
-                chats[chat["id"]] = chat.get("title") or chat.get("first_name") or chat.get("username") or ""
         if not chats:
             print("대화를 찾지 못했습니다. 텔레그램에서 봇에게 아무 메시지나 먼저 보낸 뒤 다시 실행하세요.")
             return 1
-        for cid, name in chats.items():
+        for cid, name in chats:
             print(f"chat id: {cid}  ({name})")
         return 0
 

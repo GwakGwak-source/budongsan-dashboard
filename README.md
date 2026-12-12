@@ -124,15 +124,16 @@ python build_site.py
 처음 한 번만 하는 설정:
 
 1. 텔레그램에서 `@BotFather` 에게 `/newbot` 을 보내 봇을 만들고 토큰을 받습니다.
-2. 만든 봇과의 대화창에서 아무 메시지나 보냅니다. (봇은 먼저 말을 걸 수 없습니다)
-3. chat id 를 찾습니다. 아래 명령을 실행하고 토큰을 붙여 넣으면 나옵니다.
+2. 저장소 Settings → Secrets and variables → Actions 에 `TELEGRAM_BOT_TOKEN` 이라는 이름으로 토큰을 등록합니다.
+3. 만든 봇과의 대화창에서 아무 메시지나 보냅니다. (봇은 먼저 말을 걸 수 없습니다)
+4. 24시간 안에 Actions 탭 → update site → Run workflow 를 누르면, 메시지를 보낸 대화를 찾아 연결하고 "연결 확인" 메시지를 보냅니다.
+
+한 번 연결되면 그 대화로 계속 알림이 갑니다. 다른 사람이 봇에게 말을 걸어도 바뀌지 않습니다.
+받을 대화를 직접 정하고 싶으면(단체방 등) `TELEGRAM_CHAT_ID` 를 Secrets 에 등록합니다. chat id 는 아래 명령으로 찾습니다.
 
 ```powershell
 python notify.py --find-chat
 ```
-
-4. 저장소 Settings → Secrets and variables → Actions 에 `TELEGRAM_BOT_TOKEN`(토큰)과 `TELEGRAM_CHAT_ID`(chat id)를 등록합니다.
-5. Actions 탭 → update site → Run workflow 를 누르면 "연결 확인" 메시지가 옵니다.
 
 지금 조건에 맞는 공고나 최근에 맞았던 공고를 내 PC 에서 확인하려면:
 
