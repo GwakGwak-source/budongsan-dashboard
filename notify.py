@@ -29,6 +29,13 @@ SKIP_TYPES = ("어린이집", "상가")        # 주택 모집이 아닌 공고
 MAX_PER_RUN = 10
 
 
+def _note(message):
+    """GitHub Actions 실행 결과 화면에 한 줄 남긴다. (로그를 열지 않아도 알림 상태가 보이게)"""
+    print("[알림]", message)
+    if os.environ.get("GITHUB_ACTIONS"):
+        print("::notice::텔레그램 알림 — " + " ".join(str(message).split()))
+
+
 # ── 알림 대상 고르기 ─────────────────────────────────────────────────────
 def _rule(cfg):
     rule = cfg.get("alert") or {}
@@ -180,7 +187,8 @@ def run(source, cfg, rentals, today=None, dry_run=False, hello=False):
             print(format_alert(a, cfg))
         return 0
     if not token or not chat_id:
-        print("[알림] 텔레그램 설정(TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)이 없어 보내지 않았습니다.")
+        _note("설정이 없어 보내지 않았습니다. TELEGRAM_BOT_TOKEN: " + ("등록됨" if token else "없음")
+              + ", TELEGRAM_CHAT_ID: " + ("등록됨" if chat_id else "없음"))
         return 0
 
     sent = 0
@@ -197,7 +205,8 @@ def run(source, cfg, rentals, today=None, dry_run=False, hello=False):
         for a in rest:
             state[a["key"]] = today.isoformat()
     _save_state(state, today)
-    print(f"[알림] {sent}건 전송")
+    _note(f"연결됨. 이번 실행에서 새 공고 알림 {sent}건 전송" + (", 연결 확인 메시지 전송" if hello else "")
+          + f" (조건에 맞는 진행 중 공고 {len(alerts)}건)")
     return sent
 
 
