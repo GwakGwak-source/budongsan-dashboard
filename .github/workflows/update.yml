@@ -40,7 +40,8 @@ jobs:
 
       - name: 공고 조회 + 사이트 생성
         env:
-          CHEONGYAK_SERVICE_KEY: ${{ secrets.CHEONGYAK_SERVICE_KEY }}
+          # 저장소 Secrets 에 BUDONGSAN_SERVICE_KEY 라는 이름으로 등록한 공공데이터포털 인증키
+          CHEONGYAK_SERVICE_KEY: ${{ secrets.BUDONGSAN_SERVICE_KEY }}
         run: python build_site.py
 
       - uses: actions/configure-pages@v5

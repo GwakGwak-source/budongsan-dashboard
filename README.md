@@ -91,7 +91,7 @@ python server.py --check
 PC 를 켜 두지 않아도 밖에서 볼 수 있게, GitHub 가 정해진 시간마다 분석을 돌려 결과를 웹페이지로 올립니다.
 
 - `.github/workflows/update.yml` 이 한국 시간 06·10·14·18·22시쯤 `build_site.py` 를 실행하고, 만들어진 `site/` 폴더를 GitHub Pages 에 올립니다. GitHub 의 예약 실행은 늦어지거나 빠질 수 있습니다.
-- API 키는 저장소의 Secrets(`CHEONGYAK_SERVICE_KEY`)에만 넣습니다. 웹페이지와 코드에는 들어가지 않습니다.
+- API 키는 저장소의 Secrets(`BUDONGSAN_SERVICE_KEY`)에만 넣습니다. 웹페이지와 코드에는 들어가지 않습니다.
 - 웹 게시본에는 "새로 조회" 버튼이 없고, 화면 위에 마지막 자동 갱신 시각이 나옵니다. 바로 갱신하려면 저장소의 Actions 탭 → update site → Run workflow 를 누릅니다.
 - 무료 계정의 GitHub Pages 는 공개 저장소에서만 되고, 사이트 주소를 아는 사람은 누구나 볼 수 있습니다. 검색엔진에는 수집되지 않도록 표시해 두었습니다.
 - 공개 저장소는 60일 동안 변경이 없으면 예약 실행이 꺼집니다. 그때는 Actions 탭에서 다시 켜면 됩니다.
@@ -99,7 +99,7 @@ PC 를 켜 두지 않아도 밖에서 볼 수 있게, GitHub 가 정해진 시�
 처음 한 번만 하는 설정:
 
 1. GitHub 에서 빈 저장소를 만들고 이 폴더를 올립니다.
-2. 저장소 Settings → Secrets and variables → Actions → New repository secret 에서 이름 `CHEONGYAK_SERVICE_KEY`, 값에 공공데이터포털 인증키를 넣습니다.
+2. 저장소 Settings → Secrets and variables → Actions → New repository secret 에서 이름 `BUDONGSAN_SERVICE_KEY`, 값에 공공데이터포털 인증키를 넣습니다.
 3. 저장소 Settings → Pages → Source 를 **GitHub Actions** 로 바꿉니다.
 4. Actions 탭 → update site → Run workflow 로 첫 실행을 합니다.
 

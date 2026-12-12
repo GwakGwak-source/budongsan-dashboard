@@ -43,7 +43,7 @@ def main():
         source = analyzer.ApiSource(cfg["service_key"], os.path.join(ROOT, "cache"))
     else:
         return fail("API 키가 없습니다. 저장소 Settings → Secrets and variables → Actions 에 "
-                    "CHEONGYAK_SERVICE_KEY 라는 이름으로 공공데이터포털 인증키를 등록하세요. "
+                    "BUDONGSAN_SERVICE_KEY 라는 이름으로 공공데이터포털 인증키를 등록하세요. "
                     "(내 PC 에서는 config.json 의 service_key)")
 
     results = {}
