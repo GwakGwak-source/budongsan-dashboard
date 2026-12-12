@@ -21,6 +21,14 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(ROOT, "site")
 
 
+def fail(message):
+    """실패 이유를 출력한다. GitHub Actions 에서는 실행 결과 화면에 바로 보이도록 표시한다."""
+    print(message)
+    if os.environ.get("GITHUB_ACTIONS"):
+        print("::error::" + " ".join(str(message).split()))
+    return 1
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -34,8 +42,9 @@ def main():
     elif cfg["service_key"]:
         source = analyzer.ApiSource(cfg["service_key"], os.path.join(ROOT, "cache"))
     else:
-        print("API 키가 없습니다. config.json 의 service_key 또는 환경변수 CHEONGYAK_SERVICE_KEY 를 설정하세요.")
-        return 1
+        return fail("API 키가 없습니다. 저장소 Settings → Secrets and variables → Actions 에 "
+                    "CHEONGYAK_SERVICE_KEY 라는 이름으로 공공데이터포털 인증키를 등록하세요. "
+                    "(내 PC 에서는 config.json 의 service_key)")
 
     results = {}
     for name, run in (("listings", analyzer.analyze), ("rentals", analyzer.analyze_rentals)):
@@ -43,8 +52,7 @@ def main():
             results[name] = run(source, cfg)
         except analyzer.ApiError as e:
             # 실패하면 사이트를 덮어쓰지 않도록 여기서 멈춘다 (이전에 올린 내용이 그대로 남는다)
-            print(f"[실패] {name} 분석 — {e}")
-            return 1
+            return fail(f"[실패] {name} 분석 — {e}")
         data = results[name]
         print(f"[완료] {name}: {len(data['listings'])}건, 경고 {len(data['warnings'])}건")
         for w in data["warnings"]:
@@ -73,4 +81,8 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        code = main()
+    except Exception as e:      # 예상하지 못한 오류도 이유가 보이게 한다
+        code = fail(f"예상하지 못한 오류: {type(e).__name__}: {e}")
+    sys.exit(code)
