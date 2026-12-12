@@ -1,0 +1,10 @@
+{
+  "service_key": "",
+  "regions": ["서울", "경기", "인천"],
+  "lookback_days": 60,
+  "trade_months": 6,
+  "port": 8765,
+  "lawd_overrides": {},
+  "rental_types": ["행복주택", "통합공공임대", "국민임대", "영구임대", "장기전세", "매입임대", "전세임대"],
+  "rent_conversion_rate": 0.05
+}

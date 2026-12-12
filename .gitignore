@@ -1,0 +1,9 @@
+# API 키가 들어 있는 설정 파일 — 절대 올리지 않는다
+config.json
+
+# 실행하면서 생기는 파일
+cache/
+site/
+__pycache__/
+*.pyc
+.claude/

@@ -1,0 +1,76 @@
+# -*- coding: utf-8 -*-
+"""웹에 올릴 정적 사이트를 만든다.
+
+  python build_site.py            실제 데이터로 site/ 폴더 생성 (API 키 필요)
+  python build_site.py --sample   샘플 데이터로 생성 (화면 점검용)
+
+site/index.html 과 site/data/*.json 이 만들어지고, 이 폴더를 그대로 웹에 올리면 된다.
+API 키는 결과물에 들어가지 않는다. GitHub Actions 가 이 스크립트를 정해진 시간마다 실행한다.
+"""
+import argparse
+import json
+import os
+import shutil
+import sys
+
+import analyzer
+import server
+from sample_data import SampleSource
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+OUT = os.path.join(ROOT, "site")
+
+
+def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    ap = argparse.ArgumentParser(description="정적 사이트 생성")
+    ap.add_argument("--sample", action="store_true", help="샘플 데이터로 생성")
+    args = ap.parse_args()
+
+    cfg = server.load_config()
+    if args.sample:
+        source = SampleSource()
+    elif cfg["service_key"]:
+        source = analyzer.ApiSource(cfg["service_key"], os.path.join(ROOT, "cache"))
+    else:
+        print("API 키가 없습니다. config.json 의 service_key 또는 환경변수 CHEONGYAK_SERVICE_KEY 를 설정하세요.")
+        return 1
+
+    results = {}
+    for name, run in (("listings", analyzer.analyze), ("rentals", analyzer.analyze_rentals)):
+        try:
+            results[name] = run(source, cfg)
+        except analyzer.ApiError as e:
+            # 실패하면 사이트를 덮어쓰지 않도록 여기서 멈춘다 (이전에 올린 내용이 그대로 남는다)
+            print(f"[실패] {name} 분석 — {e}")
+            return 1
+        data = results[name]
+        print(f"[완료] {name}: {len(data['listings'])}건, 경고 {len(data['warnings'])}건")
+        for w in data["warnings"]:
+            print("   경고:", w)
+
+    shutil.rmtree(OUT, ignore_errors=True)
+    os.makedirs(os.path.join(OUT, "data"))
+    for name, data in results.items():
+        with open(os.path.join(OUT, "data", f"{name}.json"), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, separators=(",", ":"))
+
+    with open(os.path.join(ROOT, "static", "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    marker = "<script>"
+    if marker not in html:
+        print("static/index.html 에서 <script> 위치를 찾지 못했습니다.")
+        return 1
+    # 정적 모드 표시 + 검색엔진 수집 제외
+    html = html.replace(marker, "<script>window.STATIC_SITE = true;</script>\n" + marker, 1)
+    html = html.replace("<title>", '<meta name="robots" content="noindex, nofollow">\n<title>', 1)
+    with open(os.path.join(OUT, "index.html"), "w", encoding="utf-8") as f:
+        f.write(html)
+    open(os.path.join(OUT, ".nojekyll"), "w").close()
+    print(f"site 폴더 생성 완료: {OUT}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

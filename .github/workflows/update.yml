@@ -1,0 +1,60 @@
+name: update site
+
+on:
+  schedule:
+    # 한국 시간 06·10·14·18·22시 7분. GitHub 예약 실행은 몇 분~몇 시간 늦어질 수 있다.
+    - cron: "7 21,1,5,9,13 * * *"
+  workflow_dispatch:        # Actions 탭에서 수동 실행
+  push:
+    branches: [main]        # 코드를 고쳐 올리면 바로 다시 만든다
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      TZ: Asia/Seoul
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # 지난 실행에서 받아 둔 실거래가를 다시 쓴다 (API 호출 수와 실행 시간을 줄인다)
+      - name: 이전 조회 결과 불러오기
+        uses: actions/cache@v4
+        with:
+          path: cache
+          key: api-cache-${{ github.run_id }}
+          restore-keys: api-cache-
+
+      - name: 공고 조회 + 사이트 생성
+        env:
+          CHEONGYAK_SERVICE_KEY: ${{ secrets.CHEONGYAK_SERVICE_KEY }}
+        run: python build_site.py
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
