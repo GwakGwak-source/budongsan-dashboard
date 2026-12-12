@@ -109,6 +109,38 @@ PC 를 켜 두지 않아도 밖에서 볼 수 있게, GitHub 가 정해진 시�
 python build_site.py
 ```
 
+## 텔레그램 알림
+
+조건에 맞는 공공임대 공고가 새로 올라오면 텔레그램으로 알려 줍니다. 사이트를 갱신할 때(하루 5번쯤) 함께 확인합니다.
+
+- **기본 조건**: 경기 지역이면서 "소득·자산 안 봄" 또는 "자격 완화"로 분류된 공고. `server.py` 의 `DEFAULTS["alert"]` 에서 지역·분류·공급유형을 바꿀 수 있습니다.
+- **대상**: 대시보드에 나오는 공고와, LH 공고 목록(마이홈에 아직 안 올라온 것 포함)을 함께 봅니다.
+- **중복 방지**: 한 번 알린 공고는 다시 알리지 않습니다. 정정공고는 새 공고로 보고 다시 알립니다.
+- **분류의 한계**: 소득·자산 요건은 공고 제목의 문구로 추정합니다. 제목에 표시가 없는 공고는 잡지 못합니다.
+
+처음 한 번만 하는 설정:
+
+1. 텔레그램에서 `@BotFather` 에게 `/newbot` 을 보내 봇을 만들고 토큰을 받습니다.
+2. 만든 봇과의 대화창에서 아무 메시지나 보냅니다. (봇은 먼저 말을 걸 수 없습니다)
+3. chat id 를 찾습니다. 아래 명령을 실행하고 토큰을 붙여 넣으면 나옵니다.
+
+```powershell
+python notify.py --find-chat
+```
+
+4. 저장소 Settings → Secrets and variables → Actions 에 `TELEGRAM_BOT_TOKEN`(토큰)과 `TELEGRAM_CHAT_ID`(chat id)를 등록합니다.
+5. Actions 탭 → update site → Run workflow 를 누르면 "연결 확인" 메시지가 옵니다.
+
+지금 조건에 맞는 공고나 최근에 맞았던 공고를 내 PC 에서 확인하려면:
+
+```powershell
+python notify.py --dry-run
+```
+
+```powershell
+python notify.py --history
+```
+
 ## 파일 구성
 
 - `server.py` — 대시보드 서버, 키 점검(`--check`), 샘플 실행(`--sample`)
@@ -117,4 +149,5 @@ python build_site.py
 - `sample_data.py` — 미리 보기용 가상 데이터
 - `static/index.html` — 대시보드 화면
 - `build_site.py` — 웹에 올릴 정적 사이트(`site/`) 생성
+- `notify.py` — 조건에 맞는 공공임대 공고 텔레그램 알림
 - `.github/workflows/update.yml` — GitHub 자동 갱신 설정

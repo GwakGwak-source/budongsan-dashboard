@@ -185,6 +185,9 @@ class SampleSource:
                              "AIS_TP_CD": "26"} for b in self._BUYS})
         return index
 
+    def fetch_lh_notices(self, today, refresh=False):
+        return []
+
     def fetch_lh_supply(self, pan_id, codes, refresh=False):
         rows = [{"SBD_LGO_NM": name.replace("[샘플] ", "") + " 1단지", "HTY_NNA": ty, "DDO_AR": area,
                  "HSH_CNT": str(units * 2), "NOW_HSH_CNT": str(units), "LS_GMY": "공고문 참조", "RFE": "공고문 참조"}

@@ -14,6 +14,7 @@ import shutil
 import sys
 
 import analyzer
+import notify
 import server
 from sample_data import SampleSource
 
@@ -34,6 +35,7 @@ def main():
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="정적 사이트 생성")
     ap.add_argument("--sample", action="store_true", help="샘플 데이터로 생성")
+    ap.add_argument("--hello", action="store_true", help="텔레그램 연결 확인 메시지도 보낸다")
     args = ap.parse_args()
 
     cfg = server.load_config()
@@ -77,6 +79,15 @@ def main():
         f.write(html)
     open(os.path.join(OUT, ".nojekyll"), "w").close()
     print(f"site 폴더 생성 완료: {OUT}")
+
+    # 조건에 맞는 새 공공임대 공고를 텔레그램으로 알린다. 알림이 실패해도 사이트 갱신은 그대로 진행한다.
+    if not args.sample:
+        try:
+            notify.run(source, cfg, results["rentals"], hello=args.hello)
+        except Exception as e:
+            print(f"[알림] 전송 실패 — {e}")
+            if os.environ.get("GITHUB_ACTIONS"):
+                print("::warning::텔레그램 알림 전송 실패 — " + " ".join(str(e).split()))
     return 0
 
 

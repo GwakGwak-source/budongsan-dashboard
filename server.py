@@ -22,7 +22,11 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(ROOT, "config.json")
 DEFAULTS = {"service_key": "", "regions": ["서울", "경기", "인천"], "lookback_days": 60,
             "trade_months": 6, "port": 8765, "lawd_overrides": {},
-            "rental_types": ["행복주택", "통합공공임대", "국민임대", "영구임대", "장기전세", "매입임대", "전세임대"], "rent_conversion_rate": 0.05}
+            "rental_types": ["행복주택", "통합공공임대", "국민임대", "영구임대", "장기전세", "매입임대", "전세임대"],
+            "rent_conversion_rate": 0.05,
+            # 텔레그램 알림 조건: 지역, 소득조건 분류(none=소득·자산 안 봄, relaxed=자격 완화), 공급유형(비우면 전체)
+            "alert": {"regions": ["경기"], "income": ["none", "relaxed"], "types": []},
+            "site_url": "https://gwakgwak-source.github.io/budongsan-dashboard/"}
 
 
 def load_config():

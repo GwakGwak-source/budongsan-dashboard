@@ -334,10 +334,17 @@ class ApiSource:
 
     def fetch_lh_index(self, today, refresh=False):
         """최근 LH 임대 공고의 {공고아이디: 공급정보 조회에 필요한 코드}."""
-        key = "lhindex2"
-        hit = None if refresh else self.cache.get(key, 6 * 3600)
+        fields = ("SPL_INF_TP_CD", "CCR_CNNT_SYS_DS_CD", "UPP_AIS_TP_CD", "AIS_TP_CD")
+        return {r.get("PAN_ID"): {k: r.get(k) for k in fields} for r in self.fetch_lh_notices(today, refresh)}
+
+    def fetch_lh_notices(self, today, refresh=False):
+        """최근 150일 LH 임대·주거복지 공고 목록(제목, 지역, 상태, 마감일 등)."""
+        key = "lhrows"
+        hit = None if refresh else self.cache.get(key, 3 * 3600)
         if hit is None:
-            hit = {}
+            hit = []
+            keep = ("PAN_ID", "PAN_NM", "CNP_CD_NM", "PAN_SS", "AIS_TP_CD_NM", "AIS_TP_CD", "UPP_AIS_TP_CD",
+                    "SPL_INF_TP_CD", "CCR_CNNT_SYS_DS_CD", "PAN_NT_ST_DT", "CLSG_DT", "DTL_URL")
             for upp in ("06", "13"):          # 06 임대주택, 13 주거복지(매입임대 등)
                 page = 1
                 while True:
@@ -346,9 +353,7 @@ class ApiSource:
                         "PAN_ST_DT": (today - dt.timedelta(days=150)).strftime("%Y%m%d"),
                         "PAN_ED_DT": today.strftime("%Y%m%d")})
                     rows = parse_lh(_http_get(f"{LH_LIST_URL}?{q}")).get("dsList", [])
-                    for r in rows:
-                        hit[r.get("PAN_ID")] = {k: r.get(k) for k in
-                                                ("SPL_INF_TP_CD", "CCR_CNNT_SYS_DS_CD", "UPP_AIS_TP_CD", "AIS_TP_CD")}
+                    hit.extend({k: r.get(k) for k in keep} for r in rows)
                     total = int((rows[0].get("ALL_CNT") if rows else 0) or 0)
                     if not rows or page * 500 >= total or page >= 6:
                         break
@@ -855,6 +860,7 @@ def analyze_rentals(source, config, today=None, refresh=False):
             "name": (r.get("hsmpNm") or r.get("pblancNm") or "").strip(),
             "notice": (r.get("pblancNm") or "").strip(),
             "type": r.get("suplyTyNm"), "kind": "complex",
+            "notice_id": str(r.get("pblancId")), "pan": r.get("_pan"), "provider": r.get("suplyInsttNm"),
             "income": income, "income_label": INCOME_LABELS[income],
             "region": r["_region"], "regions": [r["_region"]], "sigungu": r.get("signguNm"), "lawd": code,
             "address": (r.get("fullAdres") or "").strip(),
@@ -907,7 +913,8 @@ def analyze_rentals(source, config, today=None, refresh=False):
             tags.append("정정공고")
         out.append({
             "id": f"notice-{pid}", "name": (first.get("pblancNm") or "").strip(), "notice": "",
-            "type": kind, "kind": "notice", "income": income, "income_label": INCOME_LABELS[income],
+            "type": kind, "kind": "notice", "notice_id": pid, "pan": pan,
+            "provider": first.get("suplyInsttNm"), "income": income, "income_label": INCOME_LABELS[income],
             "region": reg_list[0], "regions": reg_list, "sigungu": None, "lawd": None,
             "address": (", ".join(named[:6]) + (f" 외 {len(named) - 6}곳" if len(named) > 6 else ""))
                        if named else "·".join(reg_list) + " 전역",
